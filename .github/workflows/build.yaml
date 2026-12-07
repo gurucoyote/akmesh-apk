@@ -30,6 +30,9 @@ jobs:
     name: build the tree and publish it
     runs-on: ubuntu-latest
     steps:
+      - name: this repository
+        uses: actions/checkout@v4
+
       - name: the builder
         uses: actions/checkout@v4
         with:
