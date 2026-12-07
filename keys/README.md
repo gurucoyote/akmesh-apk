@@ -1,1 +1,1 @@
-Hier liegen die oeffentlichen Schluessel. Der private Teil liegt nur als Repository-Secret.
+Dieser oeffentliche Schluessel gehoert zu AKMESH_APK_KEY (Secret). Der private Teil liegt nicht im Repo.
