@@ -119,16 +119,6 @@ jobs:
             done
           done < projects.txt
 
-      - name: the index, signed
-        run: |
-          set -eu
-          for d in tree/linux/x86_64 tree/linux/arm64 tree/windows/x86_64; do
-            set -- "$d"/*.apk
-            [ -e "$1" ] || continue
-            ./builder/akmesh apkbuild index -o "$d/APKINDEX.tar.gz" "$@" --key /tmp/akmesh-apk.rsa
-          done
-          rm -f /tmp/akmesh-apk.rsa
-
       - name: the key and the page
         run: |
           set -eu
@@ -137,9 +127,10 @@ jobs:
           cp site/index.html tree/index.html
           : > tree/.nojekyll
 
-      # The new tree replaces the old one in a single commit: a client never
-      # sees half a repository, and packages move together with the index that
-      # names them.
+      # Old versions stay in the repository (scripts/merge-site.sh): a client
+      # can pin a version or roll back. The index is rebuilt last, over the
+      # packages that survive, and the whole tree lands in one commit so a
+      # client never sees half a repository.
       - name: publish on gh-pages
         run: |
           set -eu
@@ -147,8 +138,8 @@ jobs:
           git config --global user.email "gurucoyote@users.noreply.github.com"
           git clone --depth 1 --branch gh-pages \
             "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" site-out
-          find site-out -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp -a tree/. site-out/
+          ./scripts/merge-site.sh site-out tree "$PWD/builder/akmesh" /tmp/akmesh-apk.rsa
+          rm -f /tmp/akmesh-apk.rsa
           cd site-out
           git add -A
           if git diff --cached --quiet; then
