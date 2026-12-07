@@ -1,0 +1,155 @@
+name: apk repository
+
+on:
+  repository_dispatch:
+    types: [release]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      projects:
+        description: 'space separated project names; empty means all from projects.txt'
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-repo
+  cancel-in-progress: false
+
+env:
+  # The builder is our tooling, not the shipped product: make-apk.sh and
+  # apkbuild come from the branch, the behaviours they produce are checked
+  # before the tag that ships them.
+  BUILDER_REF: main
+  TOOL_TAG: v0.2.0
+
+jobs:
+  build:
+    name: build the tree and publish it
+    runs-on: ubuntu-latest
+    steps:
+      - name: the builder
+        uses: actions/checkout@v4
+        with:
+          repository: gurucoyote/akmesh
+          ref: ${{ env.BUILDER_REF }}
+          path: akmesh
+
+      - name: the packaging tool
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ secrets.AKMESH_APK_KEY }}
+        run: |
+          set -eu
+          mkdir -p tool dist tree
+          gh release download "$TOOL_TAG" -R gurucoyote/akmesh \
+            --pattern "akmesh-${TOOL_TAG}-linux-amd64.tar.gz" --dir tool
+          tar xzf "tool/akmesh-${TOOL_TAG}-linux-amd64.tar.gz" -C tool
+          install -m 755 "tool/akmesh-${TOOL_TAG}-linux-amd64/akmesh" akmesh/akmesh
+          ./akmesh/akmesh --version
+          mkdir -p tree/linux/x86_64 tree/linux/arm64 tree/windows/x86_64
+          # The signing key arrives as a secret, lives with 600 for this job and
+          # never enters a checkout.
+          printf '%s' "$KEY" > /tmp/akmesh-apk.rsa
+          chmod 600 /tmp/akmesh-apk.rsa
+
+      - name: packages from the released binaries
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PICK: ${{ inputs.projects }}
+        run: |
+          set -eu
+          while IFS='|' read -r name repo desc licence; do
+            case "$name" in ''|'#'*) continue ;; esac
+            name=$(echo "$name" | xargs)
+            repo=$(echo "$repo" | xargs)
+            desc=$(echo "$desc" | xargs)
+            licence=$(echo "$licence" | xargs)
+            if [ -n "$PICK" ]; then
+              case " $PICK " in *" $name "*) ;; *) continue ;; esac
+            fi
+
+            tag=$(gh release view -R "$repo" --json tagName -q .tagName 2>/dev/null || true)
+            if [ -z "$tag" ]; then
+              echo "::notice::$name has no release yet, skipped"
+              continue
+            fi
+            version=${tag#v}
+            echo "=== $name $version ($repo)"
+
+            mkdir -p "dist/$name"
+            gh release download "$tag" -R "$repo" --pattern '*' --dir "dist/$name"
+            ( cd "dist/$name" && sha256sum -c --ignore-missing SHA256SUMS )
+
+            for f in "dist/$name"/*.tar.gz; do
+              [ -e "$f" ] || continue
+              tar xzf "$f" -C "dist/$name"
+            done
+            for f in "dist/$name"/*.zip; do
+              [ -e "$f" ] || continue
+              unzip -q -o "$f" -d "dist/$name"
+            done
+
+            published=$(gh release view "$tag" -R "$repo" --json publishedAt -q .publishedAt)
+            epoch=$(date -d "$published" +%s)
+
+            for asset in "dist/$name"/*; do
+              case "$asset" in
+                *-linux-amd64) arch=x86_64; dir=linux/x86_64 ;;
+                *-linux-arm64) arch=aarch64; dir=linux/arm64 ;;
+                *-windows-amd64) arch=x86_64; dir=windows/x86_64 ;;
+                *) continue ;;
+              esac
+              [ -d "$asset" ] || continue
+              bin=$(find "$asset" -maxdepth 1 -type f \( -name "$name" -o -name "$name.exe" \) | head -1)
+              if [ -z "$bin" ]; then
+                echo "::warning::no $name binary inside $asset"
+                continue
+              fi
+              PKGDESC="$desc" PKGLICENSE="$licence" \
+              PKGURL="https://github.com/$repo" SOURCE_DATE_EPOCH="$epoch" \
+                ./akmesh/scripts/make-apk.sh "$name" "$version" "$arch" "$bin" "tree/$dir" \
+                  --key /tmp/akmesh-apk.rsa
+            done
+          done < projects.txt
+
+      - name: the index, signed
+        run: |
+          set -eu
+          for d in tree/linux/x86_64 tree/linux/arm64 tree/windows/x86_64; do
+            set -- "$d"/*.apk
+            [ -e "$1" ] || continue
+            ./akmesh/akmesh apkbuild index -o "$d/APKINDEX.tar.gz" "$@" --key /tmp/akmesh-apk.rsa
+          done
+          rm -f /tmp/akmesh-apk.rsa
+
+      - name: the key and the page
+        run: |
+          set -eu
+          mkdir -p tree/keys
+          cp akmesh/packaging/keys/akmesh-apk.rsa.pub tree/keys/
+          cp site/index.html tree/index.html
+          : > tree/.nojekyll
+
+      # The new tree replaces the old one in a single commit: a client never
+      # sees half a repository, and packages move together with the index that
+      # names them.
+      - name: publish on gh-pages
+        run: |
+          set -eu
+          git config --global user.name "apk repository"
+          git config --global user.email "gurucoyote@users.noreply.github.com"
+          git clone --depth 1 --branch gh-pages \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" site-out
+          find site-out -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a tree/. site-out/
+          cd site-out
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git commit -m "packages: rebuilt from the releases"
+          git push origin gh-pages

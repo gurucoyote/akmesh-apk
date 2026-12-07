@@ -1,0 +1,10 @@
+# One line per project, four fields separated by " | ":
+#
+#   name | owner/repo | description | licence
+#
+# The package is built from the project's latest release, whose assets follow
+# the convention <name>-<tag>-<os>-<arch>.tar.gz (Linux) and .zip (Windows),
+# with a SHA256SUMS beside them. A project without a release is skipped with a
+# note; it does not fail the run, because the tree it already contributed stays.
+akmesh | gurucoyote/akmesh | A harness userland in one static binary | BSD-3-Clause
+narwal | gurucoyote/narwal | Pull an OCI image and run it as a short-lived box | BSD-3-Clause
