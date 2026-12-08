@@ -107,15 +107,16 @@ jobs:
                 *) continue ;;
               esac
               [ -d "$asset" ] || continue
-              bin=$(find "$asset" -maxdepth 1 -type f \( -name "$name" -o -name "$name.exe" \) | head -1)
-              if [ -z "$bin" ]; then
-                echo "::warning::no $name binary inside $asset"
-                continue
-              fi
+              # The archive may follow the layout convention (usr/bin, ...) or lie
+              # flat with its binaries and a README; tree-from-release.sh tells
+              # the two apart and sorts a flat one. A project with several
+              # commands (kuhl ships kuhl and kpm) then carries all of them.
+              staged="staged/$name-$arch"
+              ./builder/scripts/tree-from-release.sh "$name" "$asset" "$staged"
               PKGDESC="$desc" PKGLICENSE="$licence" \
               PKGURL="https://github.com/$repo" SOURCE_DATE_EPOCH="$epoch" \
-                ./builder/scripts/make-apk.sh "$name" "$version" "$arch" "$bin" "tree/$dir" \
-                  --key /tmp/akmesh-apk.rsa
+                ./builder/scripts/make-apk.sh "$name" "$version" "$arch" - "tree/$dir" \
+                  --tree "$staged" --key /tmp/akmesh-apk.rsa
             done
           done < projects.txt
 
