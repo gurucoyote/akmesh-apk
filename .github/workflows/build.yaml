@@ -104,6 +104,14 @@ jobs:
                 *-linux-amd64) arch=x86_64; dir=linux/x86_64 ;;
                 *-linux-arm64) arch=aarch64; dir=linux/arm64 ;;
                 *-windows-amd64) arch=x86_64; dir=windows/x86_64 ;;
+                # A 32-bit Windows binary runs on a 64-bit Windows, and that is
+                # the only place it can be installed: akmesh, the package
+                # manager this repository feeds, is built for windows/amd64
+                # alone, so a 32-bit Windows has no client to ask. The arch
+                # field describes the system the package installs on, not the
+                # width of the binary inside it (tes ships tes32.exe on
+                # purpose: bitness of the process is what UIA needs).
+                *-windows-386) arch=x86_64; dir=windows/x86_64 ;;
                 *) continue ;;
               esac
               [ -d "$asset" ] || continue

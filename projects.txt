@@ -9,3 +9,4 @@
 akmesh | gurucoyote/akmesh | A harness userland in one static binary | BSD-3-Clause
 narwal | gurucoyote/narwal | Pull an OCI image and run it as a short-lived box | BSD-3-Clause
 kuhl | gurucoyote/kuhl | A Node runtime in one binary, kpm included | BSD-3-Clause
+tes | gurucoyote/tes | A Windows reader for the UI Automation tree, 32-bit on purpose | BSD-3-Clause
