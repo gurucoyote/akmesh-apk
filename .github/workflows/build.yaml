@@ -100,6 +100,12 @@ jobs:
             epoch=$(date -d "$published" +%s)
 
             for asset in "dist/$name"/*; do
+              # pkg is the package name and, for a cut, also the name of the
+              # program inside it: every akmesh cut ships a multicall binary
+              # called "akmesh", so without the rename they would all install
+              # /usr/bin/akmesh and overwrite each other. Installed as
+              # akmesh-core, akmesh-db, ... a cut lives beside the full package.
+              pkg=$name; alias=""; cutdesc=""
               case "$asset" in
                 *-linux-amd64) arch=x86_64; dir=linux/x86_64 ;;
                 *-linux-arm64) arch=aarch64; dir=linux/arm64 ;;
@@ -112,6 +118,9 @@ jobs:
                 # width of the binary inside it (tes ships tes32.exe on
                 # purpose: bitness of the process is what UIA needs).
                 *-windows-386) arch=x86_64; dir=windows/x86_64 ;;
+                *-linux-amd64-*) pkg=$name-${asset##*-}; alias=$pkg; arch=x86_64; dir=linux/x86_64 ;;
+                *-linux-arm64-*) pkg=$name-${asset##*-}; alias=$pkg; arch=aarch64; dir=linux/arm64 ;;
+                *-windows-amd64-*) pkg=$name-${asset##*-}; alias=$pkg; arch=x86_64; dir=windows/x86_64 ;;
                 *) continue ;;
               esac
               [ -d "$asset" ] || continue
@@ -119,11 +128,13 @@ jobs:
               # flat with its binaries and a README; tree-from-release.sh tells
               # the two apart and sorts a flat one. A project with several
               # commands (kuhl ships kuhl and kpm) then carries all of them.
-              staged="staged/$name-$arch"
-              ./builder/scripts/tree-from-release.sh "$name" "$asset" "$staged"
-              PKGDESC="$desc" PKGLICENSE="$licence" \
+              staged="staged/$pkg-$arch"
+              ./builder/scripts/tree-from-release.sh "$pkg" "$asset" "$staged" "$alias"
+              # A cut's description names the cut, not the whole tool.
+              [ "$pkg" = "$name" ] || cutdesc="$desc (the $alias cut)"
+              PKGDESC="${cutdesc:-$desc}" PKGLICENSE="$licence" \
               PKGURL="https://github.com/$repo" SOURCE_DATE_EPOCH="$epoch" \
-                ./builder/scripts/make-apk.sh "$name" "$version" "$arch" - "tree/$dir" \
+                ./builder/scripts/make-apk.sh "$pkg" "$version" "$arch" - "tree/$dir" \
                   --tree "$staged" --key /tmp/akmesh-apk.rsa
             done
           done < projects.txt
