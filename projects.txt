@@ -8,3 +8,4 @@
 # note; it does not fail the run, because the tree it already contributed stays.
 akmesh | gurucoyote/akmesh | A harness userland in one static binary | BSD-3-Clause
 narwal | gurucoyote/narwal | Pull an OCI image and run it as a short-lived box | BSD-3-Clause
+kuhl | gurucoyote/kuhl | A Node runtime in one binary, kpm included | BSD-3-Clause
