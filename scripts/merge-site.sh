@@ -61,5 +61,9 @@ for d in "$SITE"/linux/x86_64 "$SITE"/linux/arm64 "$SITE"/windows/x86_64; do
 
 	set -- "$d"/*.apk
 	[ -e "$1" ] || continue
+	# The old index goes first: "apkbuild index" extends an index it finds beside
+	# the output instead of rebuilding it, so an entry whose package was deleted
+	# would stay and point at a file that is gone (found 09.12.2026, acmesh-c28s).
+	rm -f "$d/APKINDEX.tar.gz"
 	"$TOOL" apkbuild index -o "$d/APKINDEX.tar.gz" "$@" --key "$KEY"
 done
